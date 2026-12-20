@@ -1,0 +1,4 @@
+interface:
+  display_name: "Workflow Management Service"
+  short_description: "Build Temporal workflow management services"
+  default_prompt: "Use $workflow-management to work on this service."
