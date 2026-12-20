@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from workflow_management.config import settings
 from workflow_management.api.routes.health import router as health_router
+from workflow_management.api.routes.workflows import router as workflows_router
 
 app = FastAPI(
     title=settings.app_name,
@@ -15,4 +16,5 @@ app = FastAPI(
 )
 
 app.include_router(health_router)
+app.include_router(workflows_router)
 

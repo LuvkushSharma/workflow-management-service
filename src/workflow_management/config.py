@@ -1,6 +1,7 @@
 """Environment-backed configuration for local service processes."""
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import SecretStr
 
 
 class Settings(BaseSettings):
@@ -15,6 +16,8 @@ class Settings(BaseSettings):
     app_env: str = "local"
     app_name: str = "Workflow Management Service"
     log_level: str = "INFO"
+    database_url: str = "sqlite:///./.local/workflow_management.db"
+    workflow_service_token: SecretStr = SecretStr("")
     temporal_address: str = "localhost:7233"
     temporal_namespace: str = "default"
     temporal_task_queue: str = "workflow-management"

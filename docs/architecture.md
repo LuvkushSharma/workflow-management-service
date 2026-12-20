@@ -63,8 +63,8 @@ An execution refers to one immutable workflow version. Publishing a new version 
 | State | Meaning |
 | --- | --- |
 | `draft` | Editable; cannot receive normal triggers. |
-| `active` | Published immutable version that can receive normal triggers. |
-| `shadow` | Receives selected copies of trigger inputs for comparison; no side-effecting actions are performed. |
+| `active` | Published immutable version intended to receive normal triggers. Graph execution is not connected yet. |
+| `shadow` | Reserved for selected comparison inputs; when execution is added, side-effecting actions must be simulated or blocked. |
 | `archived` | Kept for history and inspection; cannot receive new triggers. |
 
 The exact rules for having one active version and optional shadow versions per workflow/environment will be enforced by service-level lifecycle operations, not by UI conventions.
@@ -110,8 +110,8 @@ Temporal provides durable execution state and event history. Langfuse records mo
 ## Delivery stages
 
 1. **Repository foundation and Temporal learning slice:** service instructions, package layout, API health routes, architecture decisions, plus a code-defined Workflow, Activity, Temporal Client, and worker polling a task queue.
-2. **Workflow definition API:** tenant-scoped draft creation, schema validation, versioning, and publish/shadow/archive transitions.
-3. **Temporal control API:** connect stored workflow versions and schedules to the Temporal Client and worker runtime.
+2. **Workflow definition API:** tenant-scoped draft creation, schema validation, versioning, and draft/active/shadow/archive transitions. Initial create/list/read/edit/version routes are implemented; stable execution catalogue validation and cross-service identity remain future work.
+3. **Temporal control API:** start runs for stored workflow versions, connect schedules to the Temporal Client and worker runtime, and reconcile persistence with Temporal operations.
 4. **Graph execution contract:** validate a generic versioned workflow graph, then interpret supported node types through deterministic workflow code and registered activities.
 5. **Agent and memory actions:** invoke the Agent Platform agent harness and the existing Agentic Memory API as explicit action types.
 6. **Reliable integrations:** HTTP, wait-for-event, child workflows, idempotency, retry policy, human approval, and email actions.
@@ -121,5 +121,5 @@ Temporal provides durable execution state and event history. Langfuse records mo
 
 ## First implementation milestone
 
-The current service exposes process-level `GET /health` and `GET /ready` routes. The first Temporal learning slice adds a code-defined Workflow and Activity, a worker entry point, and a sample run command. Database dependency checks, workflow CRUD, customer-defined graph execution, and schedule APIs are not implemented yet.
+The service exposes process-level `GET /health` and `GET /ready` routes and a tenant-scoped internal workflow-definition API. SQLite/PostgreSQL schema and migrations store workflows and versions. A code-defined Temporal example exercises a Workflow, Activity, worker, and client. Database readiness checks, Temporal-backed customer graph execution, schedule APIs, and production service authentication are not implemented yet.
 

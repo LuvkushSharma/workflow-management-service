@@ -42,15 +42,15 @@ Workflow version lifecycle and schedule lifecycle are separate:
 | Workflow version | Meaning |
 | --- | --- |
 | `draft` | Editable and not available to normal triggers. |
-| `active` | An immutable version that accepts normal runs. |
-| `shadow` | Evaluated against selected triggers with side-effecting actions disabled or simulated. |
+| `active` | An immutable version intended for normal runs. Graph execution is not connected yet. |
+| `shadow` | Reserved for comparison runs; side-effecting actions must be disabled or simulated when execution is added. |
 | `archived` | Retained for history; cannot receive new runs. |
 
 Schedules have their own `enabled` or `paused` state and point to a specific published version. Existing runs remain pinned to the version with which they started.
 
 ## Current milestone
 
-The repository has a FastAPI service scaffold and a small Temporal learning example: one Workflow, one Activity, a worker process, and a command that starts a run. Workflow CRUD, schedules, tenant authentication, and production visibility are later stages. See the [architecture and delivery plan](docs/architecture.md).
+The service has tenant-scoped internal endpoints to create and list workflows, read a workflow, save a new draft version, edit a draft, and transition versions among draft, active, shadow, and archived states. It also has a small code-defined Temporal example with one Workflow, one Activity, a worker process, and a command that starts a run. Temporal-backed customer workflow execution and schedules are later stages. See the [architecture and delivery plan](docs/architecture.md).
 
 ## Local development
 
@@ -61,9 +61,25 @@ python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -e '.[dev]'
-cp .env.example .env
+cp -n .env.example .env
+alembic upgrade head
 python -m uvicorn workflow_management.main:app --reload
 ```
+
+Set `WORKFLOW_SERVICE_TOKEN` in `.env` to a private local value before calling `/internal/v1/workflows`. Calls also require `X-Tenant-ID`; in the platform, the main backend supplies that value from authenticated tenant context. Do not expose this internal service directly to browsers. This shared token is a local integration boundary; production service identity and token rotation are future work.
+
+The workflow endpoints are listed in the generated OpenAPI page. They require `Authorization: Bearer <workflow-service-token>` and `X-Tenant-ID: <trusted-tenant-id>`. Draft graph data uses `schema_version`, `nodes`, and `edges`; editor canvas state is saved separately from the execution graph. The first implementation validates unique node/edge IDs and edge references but does not execute customer-authored graphs yet.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `POST` | `/internal/v1/workflows` | Create a workflow and its first draft. |
+| `GET` | `/internal/v1/workflows` | List this tenant's workflows. |
+| `GET` | `/internal/v1/workflows/{workflow_id}` | Read a workflow and its versions. |
+| `POST` | `/internal/v1/workflows/{workflow_id}/versions` | Create the next draft version. |
+| `PUT` | `/internal/v1/workflows/{workflow_id}/versions/{version_number}` | Edit a draft's graph and editor state. |
+| `POST` | `/internal/v1/workflows/{workflow_id}/versions/{version_number}/transitions` | Move a version to active, shadow, or archived. |
+
+Run the service tests with `python -m pytest`. They use an isolated in-memory SQLite database and test-only service authentication.
 
 Open [the API documentation](http://127.0.0.1:8000/docs), [health](http://127.0.0.1:8000/health), or [readiness](http://127.0.0.1:8000/ready). Health endpoints currently report that this process is available; dependency checks will be added when the database and Temporal client are implemented.
 
@@ -89,7 +105,7 @@ In a third terminal, start the sample Workflow:
 python -m workflow_management.examples.run_greeting
 ```
 
-The worker polls the `workflow-management` task queue. The sample Workflow asks Temporal to run the `greet` Activity, receives its result, and completes. This example is intentionally code-defined; the next feature milestone will add stored draft definitions and lifecycle APIs.
+The worker polls the `workflow-management` task queue. The sample Workflow asks Temporal to run the `greet` Activity, receives its result, and completes. This example is intentionally code-defined; stored workflow drafts and lifecycle APIs exist, while connecting those definitions to Temporal execution and schedules is still ahead.
 
 ## Security direction
 
