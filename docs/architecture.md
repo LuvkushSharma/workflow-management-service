@@ -109,18 +109,17 @@ Temporal provides durable execution state and event history. Langfuse records mo
 
 ## Delivery stages
 
-1. **Repository foundation:** service instructions, package layout, API health routes, architecture decisions.
+1. **Repository foundation and Temporal learning slice:** service instructions, package layout, API health routes, architecture decisions, plus a code-defined Workflow, Activity, Temporal Client, and worker polling a task queue.
 2. **Workflow definition API:** tenant-scoped draft creation, schema validation, versioning, and publish/shadow/archive transitions.
-3. **Temporal learning slice:** local Temporal service, client connection, a small code-defined workflow, one registered activity, and a worker polling a task queue.
-4. **Run and schedule API:** start, inspect, cancel where supported, create/update/pause/trigger schedules, and correlate run IDs.
-5. **Graph execution contract:** validate a generic versioned workflow graph, then interpret supported node types through deterministic workflow code and registered activities.
-6. **Agent and memory actions:** invoke the Agent Platform agent harness and the existing Agentic Memory API as explicit action types.
-7. **Reliable integrations:** HTTP, wait-for-event, child workflows, idempotency, retry policy, human approval, and email actions.
-8. **Explainability and evaluations:** correlated Temporal/Langfuse view, routing/agent evaluations, and failure tests.
-9. **Visual editor integration:** connect the separate console to the stable API and show draft, active, shadow, paused schedule, and run states.
-10. **Deployment and scale:** choose Temporal hosting, database, worker placement, secrets, tenant controls, and backup/restore after the local behavior is understood.
+3. **Temporal control API:** connect stored workflow versions and schedules to the Temporal Client and worker runtime.
+4. **Graph execution contract:** validate a generic versioned workflow graph, then interpret supported node types through deterministic workflow code and registered activities.
+5. **Agent and memory actions:** invoke the Agent Platform agent harness and the existing Agentic Memory API as explicit action types.
+6. **Reliable integrations:** HTTP, wait-for-event, child workflows, idempotency, retry policy, human approval, and email actions.
+7. **Explainability and evaluations:** correlated Temporal/Langfuse view, routing/agent evaluations, and failure tests.
+8. **Visual editor integration:** connect the separate console to the stable API and show draft, active, shadow, paused schedule, and run states.
+9. **Deployment and scale:** choose Temporal hosting, database, worker placement, secrets, tenant controls, and backup/restore after the local behavior is understood.
 
 ## First implementation milestone
 
-The current repository foundation exposes `GET /health` and `GET /ready`. These are process-level checks only. Database and Temporal dependency checks will be added when those clients are implemented. No workflow CRUD or Temporal operation is implemented yet.
+The current service exposes process-level `GET /health` and `GET /ready` routes. The first Temporal learning slice adds a code-defined Workflow and Activity, a worker entry point, and a sample run command. Database dependency checks, workflow CRUD, customer-defined graph execution, and schedule APIs are not implemented yet.
 

@@ -1,0 +1,24 @@
+"""Environment-backed configuration for local service processes."""
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Settings shared by the API and Temporal worker entry points."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_env: str = "local"
+    app_name: str = "Workflow Management Service"
+    log_level: str = "INFO"
+    temporal_address: str = "localhost:7233"
+    temporal_namespace: str = "default"
+    temporal_task_queue: str = "workflow-management"
+
+
+settings = Settings()
+

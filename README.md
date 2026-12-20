@@ -50,7 +50,7 @@ Schedules have their own `enabled` or `paused` state and point to a specific pub
 
 ## Current milestone
 
-Repository foundation and service health endpoints. Workflow CRUD, lifecycle transitions, Temporal connectivity, schedules, and workers are the next implementation stages. See the [architecture and delivery plan](docs/architecture.md).
+The repository has a FastAPI service scaffold and a small Temporal learning example: one Workflow, one Activity, a worker process, and a command that starts a run. Workflow CRUD, schedules, tenant authentication, and production visibility are later stages. See the [architecture and delivery plan](docs/architecture.md).
 
 ## Local development
 
@@ -67,7 +67,29 @@ python -m uvicorn workflow_management.main:app --reload
 
 Open [the API documentation](http://127.0.0.1:8000/docs), [health](http://127.0.0.1:8000/health), or [readiness](http://127.0.0.1:8000/ready). Health endpoints currently report that this process is available; dependency checks will be added when the database and Temporal client are implemented.
 
-The local Temporal development service and worker are not part of this first milestone. The next stage will start Temporal locally, connect a small client, and run one simple workflow before we add customer-defined graphs.
+### Run the Temporal learning example
+
+Install the Temporal CLI once with Homebrew, then leave its local development service running in one terminal:
+
+```bash
+brew install temporal
+mkdir -p .local
+temporal server start-dev --db-filename .local/temporal.db
+```
+
+The local Temporal UI is at [http://localhost:8233](http://localhost:8233). In another terminal, from this repository with the virtual environment active, start the worker:
+
+```bash
+python -m workflow_management.worker
+```
+
+In a third terminal, start the sample Workflow:
+
+```bash
+python -m workflow_management.examples.run_greeting
+```
+
+The worker polls the `workflow-management` task queue. The sample Workflow asks Temporal to run the `greet` Activity, receives its result, and completes. This example is intentionally code-defined; the next feature milestone will add stored draft definitions and lifecycle APIs.
 
 ## Security direction
 
