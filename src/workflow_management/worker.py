@@ -9,6 +9,7 @@ from temporalio.worker import Worker
 from workflow_management.config import settings
 from workflow_management.temporal.activities import greet
 from workflow_management.temporal.workflows import GreetingWorkflow
+from workflow_management.temporal.graph import GraphWorkflow
 
 
 async def run_worker() -> None:
@@ -20,7 +21,7 @@ async def run_worker() -> None:
     worker = Worker(
         client,
         task_queue=settings.temporal_task_queue,
-        workflows=[GreetingWorkflow],
+        workflows=[GreetingWorkflow, GraphWorkflow],
         activities=[greet],
     )
     logging.getLogger(__name__).info(

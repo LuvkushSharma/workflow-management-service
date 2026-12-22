@@ -18,3 +18,6 @@ app = FastAPI(
 app.include_router(health_router)
 app.include_router(workflows_router)
 
+
+from workflow_management.api.routes.execution import router as execution_router
+app.include_router(execution_router)
