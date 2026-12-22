@@ -72,9 +72,17 @@ class GraphWorkflow:
             node = next(n for n in graph['nodes'] if n['id'] == current)
             config = node.get('config', {})
             branch = None
+            step_input = dict(data)
             if node['type'] == 'transform': data = {**data, **config.get('set', {})}
             if node['type'] == 'condition': branch = str(evaluate(config, data)).lower()
-            history.append({'node_id': current, 'type': node['type'], 'branch': branch})
+            history.append({
+                'node_id': current,
+                'type': node['type'],
+                'branch': branch,
+                'input': step_input,
+                'output': dict(data),
+                'status': 'completed',
+            })
             outgoing = [e for e in graph['edges'] if e['source'] == current and (branch is None or e.get('source_handle') == branch)]
             current = outgoing[0]['target'] if outgoing else None
         return {'version': payload['version'], 'steps': history, 'output': data}

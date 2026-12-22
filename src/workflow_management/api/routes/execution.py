@@ -50,8 +50,50 @@ async def run_detail(workflow_id: str, run_id: str, tenant: str = Depends(requir
     if not run_id.startswith(sid(tenant, workflow_id) + ':'): raise HTTPException(404)
     handle = (await client()).get_workflow_handle(run_id)
     desc = await handle.describe()
-    result = await handle.result() if desc.status.name == 'COMPLETED' else None
-    return {'id': run_id, 'status': desc.status.name, 'result': result}
+    result = None
+    error = None
+    if desc.status.name == 'COMPLETED':
+        result = await handle.result()
+    elif desc.status.name == 'FAILED':
+        try:
+            await handle.result()
+        except Exception as exc:
+            error = str(exc)[:2000]
+    return {
+        'id': run_id,
+        'workflow_id': workflow_id,
+        'status': desc.status.name.lower(),
+        'started_at': desc.start_time,
+        'closed_at': desc.close_time,
+        'result': result,
+        'error': error,
+    }
+
+
+@router.get('/{workflow_id}/runs')
+async def list_runs(
+    workflow_id: str,
+    tenant: str = Depends(require_tenant_id),
+    session: Session = Depends(get_session),
+):
+    """Read recent executions from Temporal's durable visibility store."""
+    _get_workflow(session, workflow_id, tenant)
+    prefix = sid(tenant, workflow_id) + ':'
+    connection = await client()
+    executions = await connection.list_workflows(
+        query=f'WorkflowId STARTS_WITH "{prefix}"',
+        limit=100,
+    )
+    return [
+        {
+            'id': execution.id,
+            'workflow_id': workflow_id,
+            'status': execution.status.name.lower() if execution.status else 'unknown',
+            'started_at': execution.start_time,
+            'closed_at': execution.close_time,
+        }
+        async for execution in executions
+    ]
 
 @router.post('/{workflow_id}/schedule', status_code=201)
 async def schedule(workflow_id: str, body: ScheduleRequest, tenant: str = Depends(require_tenant_id), session: Session = Depends(get_session)):

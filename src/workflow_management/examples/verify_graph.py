@@ -14,6 +14,7 @@ async def main():
         for late, expected in [(True, 'yes'), (False, 'no')]:
             result = await client.execute_workflow(GraphWorkflow.run, {'definition':graph,'version':1,'input':{'late':late}}, id=str(uuid4()), task_queue=queue)
             assert result['steps'][-1]['node_id'] == expected
+        assert len([item async for item in client.list_workflows(query=f'WorkflowType = "GraphWorkflow"', limit=10)]) >= 2
         sid = str(uuid4())
         handle = await client.create_schedule(sid, Schedule(action=ScheduleActionStartWorkflow(GraphWorkflow.run, {'definition':graph,'version':1,'input':{'late':True}}, id=str(uuid4()), task_queue=queue), spec=ScheduleSpec(intervals=[ScheduleIntervalSpec(every=timedelta(hours=1))]), state=ScheduleState(paused=True)))
         assert (await handle.describe()).schedule.state.paused
