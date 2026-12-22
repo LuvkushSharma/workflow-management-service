@@ -80,7 +80,7 @@ async def list_runs(
     _get_workflow(session, workflow_id, tenant)
     prefix = sid(tenant, workflow_id) + ':'
     connection = await client()
-    executions = await connection.list_workflows(
+    executions = connection.list_workflows(
         query=f'WorkflowId STARTS_WITH "{prefix}"',
         limit=100,
     )
