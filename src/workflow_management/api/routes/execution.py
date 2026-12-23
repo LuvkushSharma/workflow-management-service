@@ -27,13 +27,24 @@ async def client():
     except Exception as exc:
         raise HTTPException(503, 'Temporal is unavailable. Start the Temporal server.') from exc
 
-def payload(session, workflow_id, tenant):
+def payload(session, workflow_id, tenant, stack=()):
+    if workflow_id in stack:
+        raise HTTPException(422, 'Child workflow references cannot contain a cycle')
     item = _get_workflow(session, workflow_id, tenant)
     version = next((v for v in item.versions if v.status == 'active'), None)
     if version is None: raise HTTPException(409, 'Activate a workflow version first')
-    try: validate_executable(version.definition)
+    children = {}
+    for node in version.definition['nodes']:
+        if node['type'] != 'child_workflow':
+            continue
+        child_id = node.get('config', {}).get('workflow_id')
+        if not isinstance(child_id, str) or not child_id:
+            raise HTTPException(422, 'Child workflow step needs a workflow_id')
+        children[child_id] = payload(session, child_id, tenant, (*stack, workflow_id))
+    result = {'definition': version.definition, 'version': version.version_number, 'child_definitions': children}
+    try: validate_executable(version.definition, children)
     except ValueError as exc: raise HTTPException(422, str(exc)) from exc
-    return {'definition': version.definition, 'version': version.version_number}
+    return result
 
 def sid(tenant, workflow_id): return f'platform:{tenant}:{workflow_id}'
 

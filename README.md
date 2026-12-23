@@ -109,7 +109,9 @@ The worker polls the `workflow-management` task queue. The sample Workflow asks 
 
 ## Security direction
 
-The workflow service is internal to the platform. The main backend will authenticate customers, then authenticate its service-to-service calls. Tenant identity must come from trusted authentication context. Provider and tool credentials must be stored as secret references, never in workflow JSON or execution logs. User-written code will not run inside the API or worker process; a sandbox is a later platform capability.
+The graph runtime supports manual triggers, transforms, conditions, end nodes, and child workflows. A child-workflow node names another workflow ID; run submission resolves that workflow within the same tenant, requires an active version, and pins that version into the parent run. Temporal starts it as a child execution and returns its output to the parent step. Cyclic child-workflow references are rejected. HTTP, LLM, email, and arbitrary customer code still need their own safe runtime adapters.
+
+The workflow service is internal to the platform. Tenant identity must come from trusted authentication context. Provider and tool credentials must be stored as secret references, never in workflow JSON or execution logs. User-written code will not run inside the API or worker process; a sandbox is a later platform capability.
 
 ## Project guidance
 

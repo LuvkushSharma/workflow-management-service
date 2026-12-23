@@ -25,17 +25,23 @@ def evaluate(group, data):
     return any(checks) if group.get('operator') == 'OR' else all(checks)
 
 
-def validate_executable(definition):
+def validate_executable(definition, child_definitions=None):
     nodes = definition['nodes']
     ids = {n['id'] for n in nodes}
     starts = [n for n in nodes if n['type'] == 'manual_trigger']
     if len(starts) != 1: raise ValueError('Exactly one manual trigger is required')
-    allowed = {'manual_trigger', 'end', 'condition', 'transform'}
+    allowed = {'manual_trigger', 'end', 'condition', 'transform', 'child_workflow'}
     if any(n['type'] not in allowed for n in nodes):
         raise ValueError(
-            'This runtime supports trigger, transform, condition and end. '
+            'This runtime supports trigger, transform, condition, child workflow and end. '
             'Other actions need an isolated runtime adapter.'
         )
+    available_children = child_definitions or {}
+    for node in nodes:
+        if node['type'] == 'child_workflow':
+            child_id = node.get('config', {}).get('workflow_id')
+            if not child_id or child_id not in available_children:
+                raise ValueError('Every child workflow step must target an active workflow')
     seen, visiting = set(), set()
     def visit(node_id):
         if node_id in visiting: raise ValueError('Cycles are not supported')
@@ -63,7 +69,7 @@ class GraphWorkflow:
     @workflow.run
     async def run(self, payload: dict) -> dict:
         graph = payload['definition']
-        try: validate_executable(graph)
+        try: validate_executable(graph, payload.get('child_definitions'))
         except ValueError as exc: raise ApplicationError(str(exc), non_retryable=True)
         data = payload.get('input', {})
         current = next(n['id'] for n in graph['nodes'] if n['type'] == 'manual_trigger')
@@ -75,6 +81,14 @@ class GraphWorkflow:
             step_input = dict(data)
             if node['type'] == 'transform': data = {**data, **config.get('set', {})}
             if node['type'] == 'condition': branch = str(evaluate(config, data)).lower()
+            if node['type'] == 'child_workflow':
+                child_id = config['workflow_id']
+                child = payload['child_definitions'][child_id]
+                data = await workflow.execute_child_workflow(
+                    GraphWorkflow.run,
+                    {**child, 'input': dict(data)},
+                    id=f"{workflow.info().workflow_id}:child:{current}",
+                )
             history.append({
                 'node_id': current,
                 'type': node['type'],

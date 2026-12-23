@@ -63,3 +63,19 @@ def test_executable_graph_rejects_custom_code_until_isolated_runtime_exists():
     }
     with pytest.raises(ValueError, match="isolated runtime"):
         validate_executable(graph)
+
+
+def test_executable_graph_requires_child_definition():
+    graph = {
+        "nodes": [
+            {"id": "start", "type": "manual_trigger"},
+            {"id": "child", "type": "child_workflow", "config": {"workflow_id": "child-id"}},
+            {"id": "done", "type": "end"},
+        ],
+        "edges": [{"source": "start", "target": "child"}, {"source": "child", "target": "done"}],
+    }
+    with pytest.raises(ValueError, match="target an active workflow"):
+        validate_executable(graph)
+
+    child = {"definition": {"nodes": [], "edges": []}, "version": 1, "child_definitions": {}}
+    validate_executable(graph, {"child-id": child})
