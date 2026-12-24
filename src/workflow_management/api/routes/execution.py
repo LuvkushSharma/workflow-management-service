@@ -41,7 +41,7 @@ def payload(session, workflow_id, tenant, stack=()):
         if not isinstance(child_id, str) or not child_id:
             raise HTTPException(422, 'Child workflow step needs a workflow_id')
         children[child_id] = payload(session, child_id, tenant, (*stack, workflow_id))
-    result = {'definition': version.definition, 'version': version.version_number, 'child_definitions': children}
+    result = {'definition': version.definition, 'version': version.version_number, 'child_definitions': children, 'tenant_id': tenant}
     try: validate_executable(version.definition, children)
     except ValueError as exc: raise HTTPException(422, str(exc)) from exc
     return result

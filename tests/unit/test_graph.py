@@ -52,7 +52,7 @@ def test_executable_graph_requires_both_condition_branches():
         validate_executable(graph)
 
 
-def test_executable_graph_rejects_custom_code_until_isolated_runtime_exists():
+def test_executable_graph_requires_custom_code_runtime_configuration():
     graph = {
         "nodes": [
             {"id": "start", "type": "manual_trigger"},
@@ -61,8 +61,29 @@ def test_executable_graph_rejects_custom_code_until_isolated_runtime_exists():
         ],
         "edges": [{"source": "start", "target": "code"}, {"source": "code", "target": "done"}],
     }
-    with pytest.raises(ValueError, match="isolated runtime"):
+    with pytest.raises(ValueError, match="Python or Node.js"):
         validate_executable(graph)
+    graph["nodes"][1]["config"] = {"language": "python", "code": "def handler(inputs): return inputs"}
+    validate_executable(graph)
+
+
+@pytest.mark.parametrize(
+    ("kind", "config"),
+    [
+        ("http", {"url": "https://example.com"}),
+        ("llm", {"system_prompt": "Summarize {{input}}"}),
+    ],
+)
+def test_executable_graph_accepts_configured_http_and_model_steps(kind, config):
+    graph = {
+        "nodes": [
+            {"id": "start", "type": "manual_trigger"},
+            {"id": "action", "type": kind, "config": config},
+            {"id": "done", "type": "end"},
+        ],
+        "edges": [{"source": "start", "target": "action"}, {"source": "action", "target": "done"}],
+    }
+    validate_executable(graph)
 
 
 def test_executable_graph_requires_child_definition():
@@ -79,3 +100,18 @@ def test_executable_graph_requires_child_definition():
 
     child = {"definition": {"nodes": [], "edges": []}, "version": 1, "child_definitions": {}}
     validate_executable(graph, {"child-id": child})
+
+
+def test_agent_step_requires_selected_agent_profile():
+    graph = {
+        "nodes": [
+            {"id": "start", "type": "manual_trigger"},
+            {"id": "agent", "type": "agent", "config": {}},
+            {"id": "done", "type": "end"},
+        ],
+        "edges": [{"source": "start", "target": "agent"}, {"source": "agent", "target": "done"}],
+    }
+    with pytest.raises(ValueError, match="select an active agent"):
+        validate_executable(graph)
+    graph["nodes"][1]["config"]["agent_id"] = "agent-123"
+    validate_executable(graph)

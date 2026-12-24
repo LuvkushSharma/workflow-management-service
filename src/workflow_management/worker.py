@@ -7,7 +7,7 @@ from temporalio.client import Client
 from temporalio.worker import Worker
 
 from workflow_management.config import settings
-from workflow_management.temporal.activities import greet
+from workflow_management.temporal.activities import greet, http_request, run_agent, run_custom_code, run_llm
 from workflow_management.temporal.workflows import GreetingWorkflow
 from workflow_management.temporal.graph import GraphWorkflow
 
@@ -22,7 +22,7 @@ async def run_worker() -> None:
         client,
         task_queue=settings.temporal_task_queue,
         workflows=[GreetingWorkflow, GraphWorkflow],
-        activities=[greet],
+        activities=[greet, run_agent, run_llm, http_request, run_custom_code],
     )
     logging.getLogger(__name__).info(
         "Temporal worker polling task queue %s at %s",

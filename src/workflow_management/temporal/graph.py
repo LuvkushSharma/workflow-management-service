@@ -1,4 +1,5 @@
 """Deterministic graph interpreter; external actions belong in activities."""
+import json
 from datetime import timedelta
 from temporalio import workflow
 from temporalio.exceptions import ApplicationError
@@ -30,11 +31,10 @@ def validate_executable(definition, child_definitions=None):
     ids = {n['id'] for n in nodes}
     starts = [n for n in nodes if n['type'] == 'manual_trigger']
     if len(starts) != 1: raise ValueError('Exactly one manual trigger is required')
-    allowed = {'manual_trigger', 'end', 'condition', 'transform', 'child_workflow'}
+    allowed = {'manual_trigger', 'end', 'condition', 'transform', 'child_workflow', 'agent', 'http', 'llm', 'custom_code'}
     if any(n['type'] not in allowed for n in nodes):
         raise ValueError(
-            'This runtime supports trigger, transform, condition, child workflow and end. '
-            'Other actions need an isolated runtime adapter.'
+            'This runtime supports trigger, transform, condition, child workflow, agent, HTTP, LLM and custom code.'
         )
     available_children = child_definitions or {}
     for node in nodes:
@@ -42,6 +42,16 @@ def validate_executable(definition, child_definitions=None):
             child_id = node.get('config', {}).get('workflow_id')
             if not child_id or child_id not in available_children:
                 raise ValueError('Every child workflow step must target an active workflow')
+        if node['type'] == 'agent' and not node.get('config', {}).get('agent_id'):
+            raise ValueError('Every agent step must select an active agent profile')
+        if node['type'] == 'http' and not node.get('config', {}).get('url'):
+            raise ValueError('Every HTTP step needs an endpoint URL')
+        if node['type'] == 'llm' and not node.get('config', {}).get('system_prompt'):
+            raise ValueError('Every AI model step needs instructions')
+        if node['type'] == 'custom_code':
+            config = node.get('config', {})
+            if config.get('language') not in {'python', 'node'} or not config.get('code'):
+                raise ValueError('Custom code needs Python or Node.js and a handler function')
     seen, visiting = set(), set()
     def visit(node_id):
         if node_id in visiting: raise ValueError('Cycles are not supported')
@@ -89,6 +99,35 @@ class GraphWorkflow:
                     {**child, 'input': dict(data)},
                     id=f"{workflow.info().workflow_id}:child:{current}",
                 )
+            if node['type'] == 'agent':
+                message_template = str(config.get('message_template') or 'Complete the assigned task using this workflow data: {{input}}')
+                message = message_template.replace('{{input}}', json.dumps(data, ensure_ascii=False, default=str))[:20_000]
+                result = await workflow.execute_activity(
+                    'run_agent',
+                    {'tenant_id': payload['tenant_id'], 'agent_id': config['agent_id'], 'message': message},
+                    start_to_close_timeout=timedelta(seconds=90),
+                )
+                output_key = str(config.get('output_key') or 'agent_output')
+                data = {**data, output_key: result.get('output', ''), 'agent_run': result}
+            if node['type'] == 'http':
+                result = await workflow.execute_activity(
+                    'http_request', {'config': config, 'input': dict(data)},
+                    start_to_close_timeout=timedelta(seconds=30),
+                )
+                data = {**data, str(config.get('output_key') or 'http_output'): result}
+            if node['type'] == 'llm':
+                prompt = str(config['system_prompt']).replace('{{input}}', json.dumps(data, ensure_ascii=False, default=str))[:20_000]
+                result = await workflow.execute_activity(
+                    'run_llm', {'tenant_id': payload['tenant_id'], 'system_prompt': prompt, 'message': json.dumps(data, ensure_ascii=False, default=str)[:20_000]},
+                    start_to_close_timeout=timedelta(seconds=90),
+                )
+                data = {**data, str(config.get('output_key') or 'ai_output'): result['output']}
+            if node['type'] == 'custom_code':
+                result = await workflow.execute_activity(
+                    'run_custom_code', {'language': config['language'], 'code': config['code'], 'input': dict(data)},
+                    start_to_close_timeout=timedelta(seconds=20),
+                )
+                data = {**data, str(config.get('output_key') or 'code_output'): result}
             history.append({
                 'node_id': current,
                 'type': node['type'],

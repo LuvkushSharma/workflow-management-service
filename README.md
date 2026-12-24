@@ -42,7 +42,7 @@ Workflow version lifecycle and schedule lifecycle are separate:
 | Workflow version | Meaning |
 | --- | --- |
 | `draft` | Editable and not available to normal triggers. |
-| `active` | An immutable version intended for normal runs. Graph execution is not connected yet. |
+| `active` | An immutable version used for new workflow runs. |
 | `shadow` | Reserved for comparison runs; side-effecting actions must be disabled or simulated when execution is added. |
 | `archived` | Retained for history; cannot receive new runs. |
 
@@ -68,7 +68,9 @@ python -m uvicorn workflow_management.main:app --reload
 
 Set `WORKFLOW_SERVICE_TOKEN` in `.env` to a private local value before calling `/internal/v1/workflows`. Calls also require `X-Tenant-ID`; in the platform, the main backend supplies that value from authenticated tenant context. Do not expose this internal service directly to browsers. This shared token is a local integration boundary; production service identity and token rotation are future work.
 
-The workflow endpoints are listed in the generated OpenAPI page. They require `Authorization: Bearer <workflow-service-token>` and `X-Tenant-ID: <trusted-tenant-id>`. Draft graph data uses `schema_version`, `nodes`, and `edges`; editor canvas state is saved separately from the execution graph. The first implementation validates unique node/edge IDs and edge references but does not execute customer-authored graphs yet.
+An `agent` node runs an active Agent Platform profile from a Temporal activity. Set the workflow service's `WORKFLOW_SERVICE_TOKEN` to the same value as the platform API's `WORKFLOW_MANAGEMENT_SERVICE_TOKEN`, and set `AGENT_PLATFORM_BASE_URL` to the platform API URL. The activity sends the tenant ID from the workflow execution; the platform validates the service token and agent tenant before running it. An `llm` node uses the platform's workspace-default model credentials. An `http` node sends workflow data to an HTTPS endpoint, with an optional auth secret referenced by an environment variable on the worker. A `custom_code` node executes a Python or Node handler in a local child process with a timeout and output cap. Treat custom code as trusted local developer code; this child process is not a hardened security sandbox.
+
+The workflow endpoints are listed in the generated OpenAPI page. They require `Authorization: Bearer <workflow-service-token>` and `X-Tenant-ID: <trusted-tenant-id>`. Draft graph data uses `schema_version`, `nodes`, and `edges`; editor canvas state is saved separately from the execution graph. Active graph versions run through the Temporal worker; drafts are validated and saved without execution.
 
 | Method | Route | Purpose |
 | --- | --- | --- |
