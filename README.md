@@ -41,7 +41,9 @@ python -m pip install -e '.[dev]'
 cp -n .env.example .env
 ```
 
-Set a private `WORKFLOW_SERVICE_TOKEN`. Set the same value as `WORKFLOW_MANAGEMENT_SERVICE_TOKEN` in `agent-platform/.env`; set `AGENT_PLATFORM_BASE_URL=http://127.0.0.1:8001` here. Apply migrations and run the API:
+Set a private random `WORKFLOW_SERVICE_TOKEN` of at least 32 characters. Set the same value as `WORKFLOW_MANAGEMENT_SERVICE_TOKEN` in `agent-platform/.env`; set `AGENT_PLATFORM_BASE_URL=http://127.0.0.1:8001` here. Every workflow and execution route requires this internal bearer token and a validated `X-Tenant-ID`; only `/health` and `/ready` are public probes. The API is intended to stay private behind Agent Platform.
+
+For HTTP action credentials, put the secret in the workflow worker's environment and explicitly list its variable name in `WORKFLOW_HTTP_SECRET_ENV_ALLOWLIST`. Workflow definitions can store the variable reference and a standard header prefix such as `Bearer `, but never the secret value itself. Use HTTPS for external endpoints. Apply migrations and run the API:
 
 ```bash
 python -m alembic upgrade head

@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./.local/workflow_management.db"
     workflow_service_token: SecretStr = SecretStr("")
     agent_platform_base_url: str = "http://127.0.0.1:8001"
+    workflow_http_secret_env_allowlist: str = ""
     temporal_address: str = "localhost:7233"
     temporal_namespace: str = "default"
     temporal_task_queue: str = "workflow-management"

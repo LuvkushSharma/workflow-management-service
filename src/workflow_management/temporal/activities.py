@@ -93,12 +93,24 @@ async def http_request(payload: dict) -> object:
     headers = {"Accept": "application/json"}
     env_ref = str(config.get("auth_env_var", "")).strip()
     if env_ref:
-        if not re.fullmatch(r"[A-Z][A-Z0-9_]{1,99}", env_ref) or not os.environ.get(env_ref):
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{1,99}", env_ref):
+            raise ApplicationError("HTTP auth environment variable reference is invalid", non_retryable=True)
+        approved = {name.strip() for name in settings.workflow_http_secret_env_allowlist.split(",") if name.strip()}
+        if env_ref not in approved:
+            raise ApplicationError(
+                f"{env_ref} is not approved for workflow HTTP actions; add it to WORKFLOW_HTTP_SECRET_ENV_ALLOWLIST",
+                non_retryable=True,
+            )
+        if not os.environ.get(env_ref):
             raise ApplicationError(f"Set {env_ref} in the workflow service environment", non_retryable=True)
         header_name = str(config.get("auth_header", "Authorization"))
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,99}", header_name):
             raise ApplicationError("HTTP auth header name is invalid", non_retryable=True)
-        headers[header_name] = str(config.get("auth_prefix", "Bearer ")) + os.environ[env_ref]
+        prefix = str(config.get("auth_prefix", "Bearer "))
+        allowed_prefixes = {"", "Bearer ", "Token ", "ApiKey ", "Basic "}
+        if prefix not in allowed_prefixes:
+            raise ApplicationError("HTTP auth prefix must be a standard prefix; keep the secret in the worker environment", non_retryable=True)
+        headers[header_name] = prefix + os.environ[env_ref]
     body = payload.get("input", {})
     try:
         async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:

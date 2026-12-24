@@ -17,7 +17,7 @@ from workflow_management.main import app
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]:
     """Provide an in-memory database and internal service credentials."""
-    monkeypatch.setattr(settings, "workflow_service_token", SecretStr("test-service-token"))
+    monkeypatch.setattr(settings, "workflow_service_token", SecretStr("test-service-token-is-longer-than-thirty-two-characters"))
     database_engine: Engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -47,7 +47,7 @@ def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]
 def service_headers() -> dict[str, str]:
     """Return test-only internal service and tenant headers."""
     return {
-        "Authorization": "Bearer test-service-token",
+        "Authorization": "Bearer test-service-token-is-longer-than-thirty-two-characters",
         "X-Tenant-ID": "tenant-test",
     }
 

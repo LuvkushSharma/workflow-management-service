@@ -16,10 +16,10 @@ def require_tenant_id(
 ) -> str:
     """Require the platform backend's internal token and tenant context."""
     expected = settings.workflow_service_token.get_secret_value()
-    if not expected:
+    if len(expected) < 32:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Internal service authentication is not configured",
+            detail="Internal service authentication needs a 32-character or longer token",
         )
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
