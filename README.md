@@ -107,13 +107,13 @@ In a third terminal, start the sample Workflow:
 python -m workflow_management.examples.run_greeting
 ```
 
-The worker polls the `workflow-management` task queue. The sample Workflow asks Temporal to run the `greet` Activity, receives its result, and completes. This example is intentionally code-defined; stored workflow drafts and lifecycle APIs exist, while connecting those definitions to Temporal execution and schedules is still ahead.
+The worker polls the `workflow-management` task queue. It also registers the graph workflow activities for agent, model, HTTP, and custom-code steps. Keep the API and worker running alongside Temporal when launching the platform console.
 
 ## Security direction
 
-The graph runtime supports manual triggers, transforms, conditions, end nodes, and child workflows. A child-workflow node names another workflow ID; run submission resolves that workflow within the same tenant, requires an active version, and pins that version into the parent run. Temporal starts it as a child execution and returns its output to the parent step. Cyclic child-workflow references are rejected. HTTP, LLM, email, and arbitrary customer code still need their own safe runtime adapters.
+The graph runtime supports manual triggers, transforms, conditions, end nodes, child workflows, agent runs, workspace model calls, HTTPS requests, and Python or Node code. A child-workflow node names another workflow ID; run submission resolves that workflow within the same tenant, requires an active version, and pins that version into the parent run. Temporal starts it as a child execution and returns its output to the parent step. Cyclic child-workflow references are rejected. HTTP requests reject redirects and private DNS targets; secrets are referenced by worker environment variable name.
 
-The workflow service is internal to the platform. Tenant identity must come from trusted authentication context. Provider and tool credentials must be stored as secret references, never in workflow JSON or execution logs. User-written code will not run inside the API or worker process; a sandbox is a later platform capability.
+The workflow service is internal to the platform. Tenant identity must come from trusted authentication context. Provider and tool credentials must be stored as secret references, never in workflow JSON or execution logs. Custom code runs in a time-bounded child process on the local worker, but that process is not a hardened sandbox. Only run code written by developers you trust, and do not expose this local worker to untrusted workflow authors.
 
 ## Project guidance
 
