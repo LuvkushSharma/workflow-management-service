@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     app_name: str = "Workflow Management Service"
     log_level: str = "INFO"
     database_url: str = "sqlite:///./.local/workflow_management.db"
+    workflow_storage_provider: str = "sqlalchemy"
     workflow_service_token: SecretStr = SecretStr("")
     agent_platform_base_url: str = "http://127.0.0.1:8001"
     workflow_http_secret_env_allowlist: str = ""

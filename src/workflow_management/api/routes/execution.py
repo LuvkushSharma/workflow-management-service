@@ -10,6 +10,7 @@ from temporalio.service import RPCError, RPCStatusCode
 from workflow_management.api.dependencies import require_tenant_id
 from workflow_management.api.routes.workflows import _get_workflow
 from workflow_management.database import get_session
+from workflow_management.persistence import WorkflowRepository, get_workflow_repository
 from workflow_management.config import settings
 from workflow_management.temporal.graph import GraphWorkflow, validate_executable
 
@@ -27,10 +28,10 @@ async def client():
     except Exception as exc:
         raise HTTPException(503, 'Temporal is unavailable. Start the Temporal server.') from exc
 
-def payload(session, workflow_id, tenant, stack=()):
+def payload(repository: WorkflowRepository, workflow_id, tenant, stack=()):
     if workflow_id in stack:
         raise HTTPException(422, 'Child workflow references cannot contain a cycle')
-    item = _get_workflow(session, workflow_id, tenant)
+    item = _get_workflow(repository, workflow_id, tenant)
     version = next((v for v in item.versions if v.status == 'active'), None)
     if version is None: raise HTTPException(409, 'Activate a workflow version first')
     children = {}
@@ -40,7 +41,7 @@ def payload(session, workflow_id, tenant, stack=()):
         child_id = node.get('config', {}).get('workflow_id')
         if not isinstance(child_id, str) or not child_id:
             raise HTTPException(422, 'Child workflow step needs a workflow_id')
-        children[child_id] = payload(session, child_id, tenant, (*stack, workflow_id))
+        children[child_id] = payload(repository, child_id, tenant, (*stack, workflow_id))
     result = {'definition': version.definition, 'version': version.version_number, 'child_definitions': children, 'tenant_id': tenant}
     try: validate_executable(version.definition, children)
     except ValueError as exc: raise HTTPException(422, str(exc)) from exc
@@ -50,14 +51,14 @@ def sid(tenant, workflow_id): return f'platform:{tenant}:{workflow_id}'
 
 @router.post('/{workflow_id}/runs', status_code=201)
 async def run(workflow_id: str, body: RunRequest, tenant: str = Depends(require_tenant_id), session: Session = Depends(get_session)):
-    args = {**payload(session, workflow_id, tenant), 'input': body.input}
+    args = {**payload(get_workflow_repository(session), workflow_id, tenant), 'input': body.input}
     connection = await client()
     handle = await connection.start_workflow(GraphWorkflow.run, args, id=f'{sid(tenant, workflow_id)}:{uuid4()}', task_queue=settings.temporal_task_queue, execution_timeout=timedelta(minutes=10))
     return {'id': handle.id, 'status': 'submitted'}
 
 @router.get('/{workflow_id}/runs/{run_id}')
 async def run_detail(workflow_id: str, run_id: str, tenant: str = Depends(require_tenant_id), session: Session = Depends(get_session)):
-    _get_workflow(session, workflow_id, tenant)
+    _get_workflow(get_workflow_repository(session), workflow_id, tenant)
     if not run_id.startswith(sid(tenant, workflow_id) + ':'): raise HTTPException(404)
     handle = (await client()).get_workflow_handle(run_id)
     desc = await handle.describe()
@@ -88,7 +89,7 @@ async def list_runs(
     session: Session = Depends(get_session),
 ):
     """Read recent executions from Temporal's durable visibility store."""
-    _get_workflow(session, workflow_id, tenant)
+    _get_workflow(get_workflow_repository(session), workflow_id, tenant)
     prefix = sid(tenant, workflow_id) + ':'
     connection = await client()
     executions = connection.list_workflows(
@@ -108,7 +109,7 @@ async def list_runs(
 
 @router.post('/{workflow_id}/schedule', status_code=201)
 async def schedule(workflow_id: str, body: ScheduleRequest, tenant: str = Depends(require_tenant_id), session: Session = Depends(get_session)):
-    args = payload(session, workflow_id, tenant)
+    args = payload(get_workflow_repository(session), workflow_id, tenant)
     connection = await client()
     try:
         await connection.create_schedule(sid(tenant, workflow_id), Schedule(action=ScheduleActionStartWorkflow(GraphWorkflow.run, args, id=sid(tenant, workflow_id)+':scheduled', task_queue=settings.temporal_task_queue, execution_timeout=timedelta(minutes=10)), spec=ScheduleSpec(intervals=[ScheduleIntervalSpec(every=timedelta(minutes=body.every_minutes))]), policy=SchedulePolicy(overlap=ScheduleOverlapPolicy.SKIP)))
@@ -117,7 +118,7 @@ async def schedule(workflow_id: str, body: ScheduleRequest, tenant: str = Depend
 
 @router.get('/{workflow_id}/schedule')
 async def get_schedule(workflow_id: str, tenant: str = Depends(require_tenant_id), session: Session = Depends(get_session)):
-    _get_workflow(session, workflow_id, tenant)
+    _get_workflow(get_workflow_repository(session), workflow_id, tenant)
     try: desc = await (await client()).get_schedule_handle(sid(tenant, workflow_id)).describe()
     except RPCError as exc:
         if exc.status == RPCStatusCode.NOT_FOUND: return {'exists': False}
@@ -126,7 +127,7 @@ async def get_schedule(workflow_id: str, tenant: str = Depends(require_tenant_id
 
 @router.post('/{workflow_id}/schedule/{operation}')
 async def pause(workflow_id: str, operation: str, tenant: str = Depends(require_tenant_id), session: Session = Depends(get_session)):
-    _get_workflow(session, workflow_id, tenant)
+    _get_workflow(get_workflow_repository(session), workflow_id, tenant)
     if operation not in {'pause', 'resume'}: raise HTTPException(404)
     handle = (await client()).get_schedule_handle(sid(tenant, workflow_id))
     try:

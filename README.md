@@ -88,3 +88,7 @@ The API facade is documented by the generated OpenAPI page at [http://127.0.0.1:
 ```bash
 .venv/bin/python -m pytest -q
 ```
+
+## Render persistence
+
+Set `APP_ENV=production` and `WORKFLOW_STORAGE_PROVIDER=mongodb` on the Render API service. Set `MONGO_DB_URI_TEMPLATE` to the Atlas host URI (for example `mongodb+srv://<username>:<password>@cluster.example.net/`), then set `MONGO_DB_USER_NAME`, `MONGO_DB_USER_PASSWORD`, and `MONGO_DB_NAME=workflow_management`. The service pings Atlas during startup and stores each tenant-owned workflow with its version history in the `workflows` collection. Keep the Mongo credentials and `WORKFLOW_SERVICE_TOKEN` in Render's secret environment settings. Configure Atlas Network Access to allow the Render service to connect.

@@ -3,8 +3,8 @@
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
+from uuid import uuid4
 
 from workflow_management.api.dependencies import require_tenant_id
 from workflow_management.api.schemas import (
@@ -17,21 +17,15 @@ from workflow_management.api.schemas import (
 )
 from workflow_management.database import get_session
 from workflow_management.models import Workflow, WorkflowVersion
+from workflow_management.persistence import WorkflowRepository, get_workflow_repository
 
 router = APIRouter(prefix="/internal/v1/workflows", tags=["internal workflows"])
 
 
 def _get_workflow(
-    session: Session, workflow_id: str, tenant_id: str, *, lock: bool = False
+    repository: WorkflowRepository, workflow_id: str, tenant_id: str, *, lock: bool = False
 ) -> Workflow:
-    query = (
-        select(Workflow)
-        .options(selectinload(Workflow.versions))
-        .where(Workflow.id == workflow_id, Workflow.tenant_id == tenant_id)
-    )
-    if lock:
-        query = query.with_for_update()
-    workflow = session.scalar(query)
+    workflow = repository.get(workflow_id, tenant_id, lock=lock)
     if workflow is None:
         raise HTTPException(status_code=404, detail="Workflow not found")
     return workflow
@@ -69,24 +63,30 @@ def create_workflow(
     session: Session = Depends(get_session),
 ) -> WorkflowResponse:
     """Create a workflow identity with its first draft version."""
+    now = datetime.now(UTC)
+    workflow_id = str(uuid4())
     workflow = Workflow(
+        id=workflow_id,
         tenant_id=tenant_id,
         name=request.name.strip(),
         description=request.description,
         versions=[
             WorkflowVersion(
+                id=str(uuid4()),
+                workflow_id=workflow_id,
                 tenant_id=tenant_id,
                 version_number=1,
                 status="draft",
                 definition=request.definition.model_dump(mode="json"),
                 editor_state=request.editor_state,
+                created_at=now,
             )
         ],
+        created_at=now,
+        updated_at=now,
     )
-    session.add(workflow)
-    session.commit()
-    session.refresh(workflow)
-    return _workflow_response(workflow)
+    created = get_workflow_repository(session).insert(workflow)
+    return _workflow_response(created)
 
 
 @router.get("", response_model=list[WorkflowResponse])
@@ -97,14 +97,7 @@ def list_workflows(
     offset: int = Query(default=0, ge=0),
 ) -> list[WorkflowResponse]:
     """List only the authenticated tenant's workflows."""
-    rows = session.scalars(
-        select(Workflow)
-        .options(selectinload(Workflow.versions))
-        .where(Workflow.tenant_id == tenant_id)
-        .order_by(Workflow.updated_at.desc(), Workflow.id)
-        .limit(limit)
-        .offset(offset)
-    ).all()
+    rows = get_workflow_repository(session).list(tenant_id, limit=limit, offset=offset)
     return [_workflow_response(workflow) for workflow in rows]
 
 
@@ -115,7 +108,7 @@ def get_workflow(
     session: Session = Depends(get_session),
 ) -> WorkflowResponse:
     """Return a workflow only when it belongs to the authenticated tenant."""
-    return _workflow_response(_get_workflow(session, workflow_id, tenant_id))
+    return _workflow_response(_get_workflow(get_workflow_repository(session), workflow_id, tenant_id))
 
 
 @router.post(
@@ -130,9 +123,11 @@ def create_version(
     session: Session = Depends(get_session),
 ) -> WorkflowVersionResponse:
     """Create the next draft version, defaulting to a copy of the latest graph."""
-    workflow = _get_workflow(session, workflow_id, tenant_id, lock=True)
+    repository = get_workflow_repository(session)
+    workflow = _get_workflow(repository, workflow_id, tenant_id, lock=True)
     latest = max(workflow.versions, key=lambda item: item.version_number)
     new_version = WorkflowVersion(
+        id=str(uuid4()),
         workflow_id=workflow.id,
         tenant_id=tenant_id,
         version_number=latest.version_number + 1,
@@ -144,9 +139,10 @@ def create_version(
         ),
         editor_state=(request.editor_state if request.editor_state is not None else latest.editor_state),
     )
-    session.add(new_version)
-    session.commit()
-    session.refresh(new_version)
+    workflow.versions.append(new_version)
+    workflow.updated_at = datetime.now(UTC)
+    if not repository.save(workflow):
+        raise HTTPException(status_code=409, detail="Workflow changed concurrently; retry the request")
     return _version_response(new_version)
 
 
@@ -162,15 +158,16 @@ def update_draft_version(
     session: Session = Depends(get_session),
 ) -> WorkflowVersionResponse:
     """Replace a draft graph; published versions cannot be edited."""
-    workflow = _get_workflow(session, workflow_id, tenant_id, lock=True)
+    repository = get_workflow_repository(session)
+    workflow = _get_workflow(repository, workflow_id, tenant_id, lock=True)
     version = _get_version(workflow, version_number)
     if version.status != "draft":
         raise HTTPException(status_code=409, detail="Only draft versions can be edited")
     version.definition = request.definition.model_dump(mode="json")
     version.editor_state = request.editor_state
     workflow.updated_at = datetime.now(UTC)
-    session.commit()
-    session.refresh(version)
+    if not repository.save(workflow):
+        raise HTTPException(status_code=409, detail="Workflow changed concurrently; retry the request")
     return _version_response(version)
 
 
@@ -186,7 +183,8 @@ def transition_version(
     session: Session = Depends(get_session),
 ) -> WorkflowVersionResponse:
     """Apply a legal version transition and retire the prior slot occupant."""
-    workflow = _get_workflow(session, workflow_id, tenant_id, lock=True)
+    repository = get_workflow_repository(session)
+    workflow = _get_workflow(repository, workflow_id, tenant_id, lock=True)
     version = _get_version(workflow, version_number)
     allowed = {
         "draft": {"active", "shadow", "archived"},
@@ -209,7 +207,7 @@ def transition_version(
     if request.target_status in {"active", "shadow"} and version.activated_at is None:
         version.activated_at = datetime.now(UTC)
     workflow.updated_at = datetime.now(UTC)
-    session.commit()
-    session.refresh(version)
+    if not repository.save(workflow):
+        raise HTTPException(status_code=409, detail="Workflow changed concurrently; retry the request")
     return _version_response(version)
 
