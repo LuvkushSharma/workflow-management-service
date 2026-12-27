@@ -5,13 +5,14 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
-from temporalio.client import Client, Schedule, ScheduleActionStartWorkflow, ScheduleSpec, ScheduleIntervalSpec, SchedulePolicy, ScheduleOverlapPolicy
+from temporalio.client import Schedule, ScheduleActionStartWorkflow, ScheduleSpec, ScheduleIntervalSpec, SchedulePolicy, ScheduleOverlapPolicy
 from temporalio.service import RPCError, RPCStatusCode
 from workflow_management.api.dependencies import require_tenant_id
 from workflow_management.api.routes.workflows import _get_workflow
 from workflow_management.database import get_session
 from workflow_management.persistence import WorkflowRepository, get_workflow_repository
 from workflow_management.config import settings
+from workflow_management.temporal.client import connect_temporal
 from workflow_management.temporal.graph import GraphWorkflow, validate_executable
 
 router = APIRouter(prefix='/internal/v1/workflows', tags=['execution'])
@@ -24,7 +25,7 @@ class ScheduleRequest(BaseModel):
 
 async def client():
     try:
-        return await asyncio.wait_for(Client.connect(settings.temporal_address, namespace=settings.temporal_namespace), 4)
+        return await asyncio.wait_for(connect_temporal(), 4)
     except Exception as exc:
         raise HTTPException(503, 'Temporal is unavailable. Start the Temporal server.') from exc
 

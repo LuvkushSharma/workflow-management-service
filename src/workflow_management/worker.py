@@ -3,10 +3,10 @@
 import asyncio
 import logging
 
-from temporalio.client import Client
 from temporalio.worker import Worker
 
 from workflow_management.config import settings
+from workflow_management.temporal.client import connect_temporal
 from workflow_management.temporal.activities import greet, http_request, run_agent, run_custom_code, run_llm
 from workflow_management.temporal.workflows import GreetingWorkflow
 from workflow_management.temporal.graph import GraphWorkflow
@@ -14,10 +14,7 @@ from workflow_management.temporal.graph import GraphWorkflow
 
 async def run_worker() -> None:
     """Connect to Temporal and poll the configured task queue."""
-    client = await Client.connect(
-        settings.temporal_address,
-        namespace=settings.temporal_namespace,
-    )
+    client = await connect_temporal()
     worker = Worker(
         client,
         task_queue=settings.temporal_task_queue,
