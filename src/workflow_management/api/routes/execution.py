@@ -67,7 +67,7 @@ async def run_detail(workflow_id: str, run_id: str, tenant: str = Depends(requir
     error = None
     if desc.status.name == 'COMPLETED':
         result = await handle.result()
-    elif desc.status.name == 'FAILED':
+    elif desc.status.name in {'FAILED', 'TIMED_OUT', 'CANCELED', 'TERMINATED'}:
         try:
             await handle.result()
         except Exception as exc:
