@@ -161,3 +161,33 @@ def test_workflow_version_transition_rejects_illegal_state_change(
     )
     assert illegal.status_code == 409
 
+
+def test_workflow_can_be_deleted_with_its_schedule_and_versions(
+    client: TestClient, service_headers: dict[str, str], monkeypatch
+) -> None:
+    from workflow_management.api.routes import execution
+
+    deleted_schedules: list[str] = []
+
+    class ScheduleHandle:
+        async def delete(self) -> None:
+            deleted_schedules.append("deleted")
+
+    class TemporalClient:
+        def get_schedule_handle(self, schedule_id: str) -> ScheduleHandle:
+            assert schedule_id.startswith("platform:tenant-test:")
+            return ScheduleHandle()
+
+    async def temporal_client() -> TemporalClient:
+        return TemporalClient()
+
+    monkeypatch.setattr(execution, "client", temporal_client)
+    created = client.post("/internal/v1/workflows", json=create_payload(), headers=service_headers)
+    workflow_id = created.json()["id"]
+
+    response = client.delete(f"/internal/v1/workflows/{workflow_id}", headers=service_headers)
+
+    assert response.status_code == 204
+    assert deleted_schedules == ["deleted"]
+    assert client.get(f"/internal/v1/workflows/{workflow_id}", headers=service_headers).status_code == 404
+

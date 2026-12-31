@@ -21,6 +21,7 @@ class WorkflowRepository(Protocol):
     def list(self, tenant_id: str, *, limit: int, offset: int) -> list[Workflow]: ...
     def insert(self, workflow: Workflow) -> Workflow: ...
     def save(self, workflow: Workflow) -> bool: ...
+    def delete(self, workflow_id: str, tenant_id: str) -> bool: ...
 
 
 class SQLAlchemyWorkflowRepository:
@@ -55,6 +56,14 @@ class SQLAlchemyWorkflowRepository:
 
     def save(self, workflow: Workflow) -> bool:
         self.session.merge(workflow)
+        self.session.commit()
+        return True
+
+    def delete(self, workflow_id: str, tenant_id: str) -> bool:
+        workflow = self.get(workflow_id, tenant_id, lock=True)
+        if workflow is None:
+            return False
+        self.session.delete(workflow)
         self.session.commit()
         return True
 
@@ -151,6 +160,10 @@ class MongoWorkflowRepository:
             workflow._mongo_revision = revision + 1
             return True
         return False
+
+    def delete(self, workflow_id: str, tenant_id: str) -> bool:
+        result = self.collection.delete_one({"_id": workflow_id, "tenant_id": tenant_id})
+        return result.deleted_count == 1
 
 
 @lru_cache(maxsize=1)

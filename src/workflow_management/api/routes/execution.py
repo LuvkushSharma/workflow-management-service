@@ -2,7 +2,7 @@
 from datetime import timedelta
 from uuid import uuid4
 import asyncio
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from temporalio.client import Schedule, ScheduleActionStartWorkflow, ScheduleSpec, ScheduleIntervalSpec, SchedulePolicy, ScheduleOverlapPolicy
@@ -136,3 +136,24 @@ async def pause(workflow_id: str, operation: str, tenant: str = Depends(require_
         else: await handle.unpause(note='Resumed from console')
     except RPCError as exc: raise HTTPException(409, 'Create a schedule first') from exc
     return {'exists': True, 'paused': operation == 'pause'}
+
+
+@router.delete('/{workflow_id}', status_code=status.HTTP_204_NO_CONTENT)
+async def delete_workflow(
+    workflow_id: str,
+    tenant: str = Depends(require_tenant_id),
+    session: Session = Depends(get_session),
+) -> Response:
+    """Delete a tenant's workflow and its Temporal schedule, if one exists."""
+    repository = get_workflow_repository(session)
+    _get_workflow(repository, workflow_id, tenant)
+    try:
+        await (await client()).get_schedule_handle(sid(tenant, workflow_id)).delete()
+    except RPCError as exc:
+        if exc.status != RPCStatusCode.NOT_FOUND:
+            raise HTTPException(502, 'Could not remove the workflow schedule') from exc
+    except HTTPException:
+        raise
+    if not repository.delete(workflow_id, tenant):
+        raise HTTPException(404, 'Workflow not found')
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
