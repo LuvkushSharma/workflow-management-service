@@ -1,6 +1,20 @@
-# Workflow Management Service
+# Northstar Workflow Management Service — Durable Temporal Workflows
 
-Internal workflow control plane for Northstar. It stores tenant-scoped workflow definitions and versions, validates executable graphs, dispatches Temporal runs and schedules, and serves run history back through the Agent Platform API. The browser never calls this service directly.
+![Northstar workflow service: versioned definitions, graph validation, Temporal, and activity workers](docs/assets/architecture-overview.svg)
+
+**Workflow Management Service** is Northstar's internal workflow orchestration API and Temporal worker for durable AI workflow automation. It stores tenant-scoped workflow definitions and immutable active versions, validates executable graphs, starts scheduled and on-demand runs, and records results for inspection.
+
+This service is designed to sit behind the authenticated [Agent Platform API](https://github.com/LuvkushSharma/agent-platform); the browser does not call it directly. Temporal owns durable run state, timers, retries, and execution history, while registered workers perform workflow activities.
+
+[Agent Platform API](https://github.com/LuvkushSharma/agent-platform) · [Console workflow builder](https://github.com/LuvkushSharma/agent-platform-console) · [Complete local setup](https://github.com/LuvkushSharma/agent-platform#local-setup)
+
+## What it does
+
+- Create and validate tenant-scoped workflow definitions and draft versions.
+- Activate, shadow, and archive workflow versions while keeping active versions immutable.
+- Execute manual and scheduled runs with Temporal durability and retries.
+- Run transforms, conditions, child workflows, agent calls, model calls, and configured HTTPS actions.
+- Return run status, workflow version identity, and step input/output to the platform API.
 
 ## Architecture
 
