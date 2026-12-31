@@ -2,6 +2,7 @@
 import json
 from datetime import timedelta
 from temporalio import workflow
+from temporalio.common import RetryPolicy
 from temporalio.exceptions import ApplicationError
 
 
@@ -124,6 +125,7 @@ class GraphWorkflow:
                     'search_knowledge',
                     {'tenant_id': payload['tenant_id'], 'query': query, 'limit': config.get('limit', 5)},
                     start_to_close_timeout=timedelta(seconds=45),
+                    retry_policy=RetryPolicy(maximum_attempts=3),
                 )
                 output_key = str(config.get('output_key') or 'knowledge_results')
                 data = {**data, output_key: result}
