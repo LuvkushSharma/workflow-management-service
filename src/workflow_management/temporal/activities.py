@@ -36,7 +36,11 @@ async def run_agent(payload: dict) -> dict:
             response = await client.post(
                 url,
                 headers={"Authorization": f"Bearer {token}", "X-Tenant-ID": payload["tenant_id"]},
-                json={"message": payload["message"]},
+                json={
+                    "message": payload["message"],
+                    "user_id": payload.get("user_id"),
+                    "session_id": payload.get("session_id"),
+                },
             )
             if response.status_code >= 400:
                     raise ApplicationError(f"Agent action failed (HTTP {response.status_code})", non_retryable=response.status_code < 500)

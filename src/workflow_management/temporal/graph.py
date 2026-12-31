@@ -104,7 +104,13 @@ class GraphWorkflow:
                 message = message_template.replace('{{input}}', json.dumps(data, ensure_ascii=False, default=str))[:20_000]
                 result = await workflow.execute_activity(
                     'run_agent',
-                    {'tenant_id': payload['tenant_id'], 'agent_id': config['agent_id'], 'message': message},
+                    {
+                        'tenant_id': payload['tenant_id'],
+                        'agent_id': config['agent_id'],
+                        'message': message,
+                        'user_id': data.get('user_id'),
+                        'session_id': data.get('session_id'),
+                    },
                     start_to_close_timeout=timedelta(seconds=90),
                 )
                 output_key = str(config.get('output_key') or 'agent_output')
