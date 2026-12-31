@@ -31,7 +31,7 @@ def validate_executable(definition, child_definitions=None):
     ids = {n['id'] for n in nodes}
     starts = [n for n in nodes if n['type'] == 'manual_trigger']
     if len(starts) != 1: raise ValueError('Exactly one manual trigger is required')
-    allowed = {'manual_trigger', 'end', 'condition', 'transform', 'child_workflow', 'agent', 'http', 'llm', 'custom_code'}
+    allowed = {'manual_trigger', 'end', 'condition', 'transform', 'child_workflow', 'agent', 'knowledge_search', 'http', 'llm', 'custom_code'}
     if any(n['type'] not in allowed for n in nodes):
         raise ValueError(
             'This runtime supports trigger, transform, condition, child workflow, agent, HTTP, LLM and custom code.'
@@ -44,6 +44,8 @@ def validate_executable(definition, child_definitions=None):
                 raise ValueError('Every child workflow step must target an active workflow')
         if node['type'] == 'agent' and not node.get('config', {}).get('agent_id'):
             raise ValueError('Every agent step must select an active agent profile')
+        if node['type'] == 'knowledge_search' and not node.get('config', {}).get('query_template'):
+            raise ValueError('Every knowledge search step needs a query template')
         if node['type'] == 'http' and not node.get('config', {}).get('url'):
             raise ValueError('Every HTTP step needs an endpoint URL')
         if node['type'] == 'llm' and not node.get('config', {}).get('system_prompt'):
@@ -115,6 +117,16 @@ class GraphWorkflow:
                 )
                 output_key = str(config.get('output_key') or 'agent_output')
                 data = {**data, output_key: result.get('output', ''), 'agent_run': result}
+            if node['type'] == 'knowledge_search':
+                query_template = str(config.get('query_template') or '{{input}}')
+                query = query_template.replace('{{input}}', json.dumps(data, ensure_ascii=False, default=str))[:4_000]
+                result = await workflow.execute_activity(
+                    'search_knowledge',
+                    {'tenant_id': payload['tenant_id'], 'query': query, 'limit': config.get('limit', 5)},
+                    start_to_close_timeout=timedelta(seconds=45),
+                )
+                output_key = str(config.get('output_key') or 'knowledge_results')
+                data = {**data, output_key: result}
             if node['type'] == 'http':
                 result = await workflow.execute_activity(
                     'http_request', {'config': config, 'input': dict(data)},

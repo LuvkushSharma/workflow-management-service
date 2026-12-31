@@ -70,6 +70,27 @@ async def run_llm(payload: dict) -> dict:
         raise ApplicationError("AI model request to the platform failed", non_retryable=False) from exc
 
 
+@activity.defn(name="search_knowledge")
+async def search_knowledge(payload: dict) -> list[dict]:
+    """Search workspace-indexed documents through the platform API."""
+    token = settings.workflow_service_token.get_secret_value()
+    if not token:
+        raise ApplicationError("Workflow service token is not configured", non_retryable=True)
+    url = f"{settings.agent_platform_base_url.rstrip('/')}/api/v1/agents/internal/knowledge/search"
+    try:
+        async with httpx.AsyncClient(timeout=45) as client:
+            response = await client.post(
+                url,
+                headers={"Authorization": f"Bearer {token}", "X-Tenant-ID": payload["tenant_id"]},
+                json={"query": payload["query"], "limit": payload.get("limit", 5)},
+            )
+            if response.status_code >= 400:
+                raise ApplicationError(f"Knowledge search failed (HTTP {response.status_code})", non_retryable=response.status_code < 500)
+            return response.json()
+    except httpx.HTTPError as exc:
+        raise ApplicationError("Knowledge search request to the platform failed", non_retryable=False) from exc
+
+
 async def _guard_endpoint(url: str) -> None:
     parsed = urlsplit(url)
     local_http = settings.app_env == "local" and parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"}
